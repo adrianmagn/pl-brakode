@@ -1,0 +1,44 @@
+name: PL nightly refresh
+on:
+  schedule:
+    - cron: '17 3 * * *'
+      timezone: 'Europe/Oslo'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pl-nightly.yml']
+
+permissions: {}
+concurrency: pl-brakode-nightly
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Refresh and verify pl.brakode.dev
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const url = 'https://pl.brakode.dev/api/pl-data?scheduled=nightly';
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              const res = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(50000)});
+              if (!res.ok) throw Error('PL returned HTTP ' + res.status);
+              const s = await res.json();
+              const recent = time => Math.abs(Date.now() - Date.parse(time)) < 600000;
+              if (!(s.state === 'current' && recent(s.checkedAt) && recent(s.snapshotAt)
+                  && s.season === '2026/27' && s.clubs === 20 && s.players >= 300
+                  && Number.isInteger(s.completedFixtures) && s.completedFixtures >= 160
+                  && s.completedFixtures <= 380 && Date.parse(s.completedThrough) >= Date.UTC(2026,11,21))) {
+                throw Error('Incomplete or stale PL data');
+              }
+              console.log(JSON.stringify(s));
+              break;
+            } catch (error) {
+              if (attempt === 3) throw error;
+              console.warn(error.message);
+              await sleep(75000);
+            }
+          }
+          NODE

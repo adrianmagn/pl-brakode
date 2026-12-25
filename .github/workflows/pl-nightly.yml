@@ -8,7 +8,8 @@ on:
     branches: [main]
     paths: ['.github/workflows/pl-nightly.yml']
 
-permissions: {}
+permissions:
+  contents: write
 concurrency: pl-brakode-nightly
 jobs:
   refresh:
@@ -41,4 +42,54 @@ jobs:
               await sleep(75000);
             }
           }
+          NODE
+      - name: Check for regressions and save changed results on pl-results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const url = 'https://pl.brakode.dev/api/pl-data';
+          const response = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(50000)});
+          assert(response.ok);
+          const {state, data} = await response.json();
+          assert.equal(state, 'current');
+          assert.equal(data.season, '2026/27');
+          const clubs = new Set(data.league.map(row => row.team));
+          assert.equal(clubs.size, 20);
+          const games = [];
+          for (const home of clubs) {
+            for (const match of data.teamDetails[home].results.filter(m => m.home)) {
+              const {id, date, opponent: away, goals, against} = match;
+              assert(clubs.has(away) && away !== home && Number.isInteger(id));
+              assert([goals, against].every(v => Number.isInteger(v) && v >= 0));
+              assert(Number.isFinite(Date.parse(date)));
+              games.push({id, date, home, away, goals, against});
+            }
+          }
+          games.sort((a, b) => a.id - b.id);
+          const ids = new Set(games.map(g => g.id));
+          assert(ids.size === games.length && games.length === data.completedFixtures && games.length >= 160);
+          const api = 'https://api.github.com/repos/adrianmagn/pl-brakode/contents/results.json';
+          async function archive(suffix, body) {
+            const res = await fetch(api + suffix, {
+              method: body ? 'PUT' : 'GET', redirect: 'error', signal: AbortSignal.timeout(30000),
+              headers: {Authorization: 'Bearer ' + process.env.GH_TOKEN, 'Content-Type': 'application/json'},
+              body: JSON.stringify(body)
+            });
+            if (!res.ok) throw Error('Result archive returned HTTP ' + res.status);
+            return res.json();
+          }
+          const file = await archive('?ref=pl-results');
+          const prev = JSON.parse(Buffer.from(file.content, 'base64').toString());
+          assert(prev.season === data.season && prev.games.every(g => ids.has(g.id)), 'Missing previously recorded matches');
+          const next = {season: data.season, games};
+          if (JSON.stringify(next) !== JSON.stringify(prev)) {
+            await archive('', {
+              branch: 'pl-results', sha: file.sha, message: 'PL results through ' + data.completedThrough + ' [skip vercel]',
+              content: Buffer.from(JSON.stringify(next, null, 2) + '\n').toString('base64')
+            });
+          }
+          console.log(games.length + ' validated matches');
           NODE

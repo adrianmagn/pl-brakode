@@ -1290,6 +1290,22 @@
       "against": 0
     },
     {
+      "id": 162,
+      "date": "2026-12-27T14:00:00Z",
+      "home": "Coventry City",
+      "away": "Chelsea",
+      "goals": 1,
+      "against": 3
+    },
+    {
+      "id": 163,
+      "date": "2026-12-27T19:00:00Z",
+      "home": "Crystal Palace",
+      "away": "Arsenal",
+      "goals": 1,
+      "against": 1
+    },
+    {
       "id": 164,
       "date": "2026-12-26T15:00:00Z",
       "home": "Everton",
@@ -1319,6 +1335,14 @@
       "home": "Ipswich Town",
       "away": "Brentford",
       "goals": 0,
+      "against": 0
+    },
+    {
+      "id": 168,
+      "date": "2026-12-27T16:30:00Z",
+      "home": "Man Utd",
+      "away": "Nott'm Forest",
+      "goals": 2,
       "against": 0
     },
     {
